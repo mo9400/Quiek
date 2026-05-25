@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#00BFA5">
+  <meta name="description" content="Qwick Admin — Queue management dashboard">
+  <title>Qwick — Admin Panel</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <header class="header">
+    <a href="index.html" class="logo" aria-label="Qwick">
+      <img src="assets/logo.svg" alt="" class="logo-icon" width="36" height="36">
+      <div>
+        <span class="logo-text">Qwick</span>
+        <span class="logo-tagline" data-i18n="adminPanel">لوحة التحكم</span>
+      </div>
+    </a>
+    <div class="header-actions">
+      <a href="index.html" class="btn btn-sm btn-secondary" data-i18n="landingHome">الرئيسية</a>
+      <button type="button" class="btn btn-icon" id="langToggle" aria-label="Toggle language">EN</button>
+      <button type="button" class="btn btn-sm btn-secondary hidden" id="logoutBtn" data-i18n="logout">خروج</button>
+    </div>
+  </header>
+
+  <main class="container container-wide page-section" id="app" role="main">
+    <div class="spinner" id="loading" aria-label="Loading"></div>
+  </main>
+
+  <script src="js/config.local.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/vendor/qrcode.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/notifications.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/push.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

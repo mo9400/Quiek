@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#00BFA5">
+  <meta name="description" content="Qwick — Wait Smart, Not Long. Smart queue management without hardware.">
+  <title>Qwick — Wait Smart, Not Long</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="landing-body">
+
+  <header class="header header-landing">
+    <a href="index.html" class="logo" aria-label="Qwick">
+      <img src="assets/logo.svg" alt="" class="logo-icon" width="36" height="36">
+      <div>
+        <span class="logo-text">Qwick</span>
+        <span class="logo-tagline" data-i18n="tagline">انتظر بذكاء، لا بإطالة</span>
+      </div>
+    </a>
+    <div class="header-actions">
+      <button type="button" class="btn btn-icon" id="langToggle" aria-label="Toggle language">EN</button>
+    </div>
+  </header>
+
+  <main class="landing-main">
+    <!-- Hero -->
+    <section class="landing-hero page-section">
+      <div class="landing-hero-badge" data-i18n="landingBadge">نظام طوابير ذكي</div>
+      <h1 class="landing-hero-title">
+        <span data-i18n="landingTitle1">انتظر بذكاء</span>
+        <span class="landing-gradient" data-i18n="landingTitle2">لا بإطالة</span>
+      </h1>
+      <p class="landing-hero-desc" data-i18n="landingDesc">
+        بدون أجهزة. بدون طابعة. بدون تطبيق. الزبون يمسح QR ويتابع دوره لحظياً.
+      </p>
+    </section>
+
+    <!-- Portal Cards -->
+    <section class="landing-portals container-wide page-section">
+      <!-- Customer -->
+      <div class="portal-card portal-customer">
+        <div class="portal-icon">👤</div>
+        <h2 class="portal-title" data-i18n="landingCustomerTitle">أنا زبون</h2>
+        <p class="portal-desc" data-i18n="landingCustomerDesc">امسح رمز QR عند المدخل للانضمام للطابور</p>
+        <div class="portal-scan-only" id="customerPortal"></div>
+      </div>
+
+      <!-- Admin -->
+      <div class="portal-card portal-admin">
+        <div class="portal-icon">⚙️</div>
+        <h2 class="portal-title" data-i18n="landingAdminTitle">لوحة التحكم</h2>
+        <p class="portal-desc" data-i18n="landingAdminDesc">للموظفين — إنشاء وإدارة الطابور</p>
+        <ul class="portal-features">
+          <li data-i18n="landingAdminF1">✓ إنشاء طابور + QR Code</li>
+          <li data-i18n="landingAdminF2">✓ استدعاء Next / Skip / Recall</li>
+          <li data-i18n="landingAdminF3">✓ شاشة عرض عامة للTV</li>
+          <li data-i18n="landingAdminF4">✓ إحصائيات وإشعارات فورية</li>
+        </ul>
+        <a href="admin.html" class="btn btn-primary btn-lg" data-i18n="landingAdminBtn">دخول لوحة التحكم</a>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="landing-steps container-wide page-section">
+      <h2 class="landing-section-title" data-i18n="landingHowTitle">كيف يعمل؟</h2>
+      <div class="landing-steps-grid">
+        <div class="landing-step-item">
+          <span class="landing-step-num">1</span>
+          <h3 data-i18n="landingStep1Title">أنشئ الطابور</h3>
+          <p data-i18n="landingStep1Desc">الموظف ينشئ طابوراً ويحصل على QR</p>
+        </div>
+        <div class="landing-step-item">
+          <span class="landing-step-num">2</span>
+          <h3 data-i18n="landingStep2Title">الزبون ينضم</h3>
+          <p data-i18n="landingStep2Desc">يمسح QR، يكتب اسمه، ويحصل على رقم</p>
+        </div>
+        <div class="landing-step-item">
+          <span class="landing-step-num">3</span>
+          <h3 data-i18n="landingStep3Title">متابعة لحظية</h3>
+          <p data-i18n="landingStep3Desc">الشاشة والموبايل يتحدثان تلقائياً</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="landing-footer">
+    <p>Qwick — <span data-i18n="tagline">انتظر بذكاء، لا بإطالة</span></p>
+  </footer>
+
+  <script src="js/config.local.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/vendor/html5-qrcode.min.js"></script>
+  <script src="js/qr-scanner.js"></script>
+  <script src="js/my-turns.js"></script>
+  <script src="js/landing.js"></script>
+</body>
+</html>
