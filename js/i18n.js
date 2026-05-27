@@ -217,6 +217,10 @@
       landingStep2Desc: 'يمسح QR، يكتب اسمه، ويحصل على رقم',
       landingStep3Title: 'متابعة لحظية',
       landingStep3Desc: 'الشاشة والموبايل يتحدثان تلقائياً',
+      developerCreditLabel: 'تطوير النظام',
+      developerCreditName: 'المهندس محمد شعبان ريمه',
+      developerContact: 'للتواصل',
+      developerContactAria: 'تواصل مع المهندس محمد شعبان ريمه عبر واتساب',
     },
     en: {
       tagline: 'Wait Smart, Not Long',
@@ -431,6 +435,10 @@
       landingStep2Desc: 'Scan QR, enter name, get a number',
       landingStep3Title: 'Live updates',
       landingStep3Desc: 'Display and phone update automatically',
+      developerCreditLabel: 'Developed by',
+      developerCreditName: 'Eng. Muhammad Shaaban Rima',
+      developerContact: 'Contact',
+      developerContactAria: 'Contact Eng. Muhammad Shaaban Rima on WhatsApp',
     },
   };
 
