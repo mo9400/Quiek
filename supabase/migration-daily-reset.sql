@@ -42,6 +42,16 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'QUEUE_NOT_FOUND'; END IF;
   IF v_queue.status != 'active' THEN RAISE EXCEPTION 'QUEUE_NOT_ACTIVE'; END IF;
 
+  IF v_queue.daily_limit IS NOT NULL THEN
+    IF (
+      SELECT COUNT(*) FROM customers
+      WHERE queue_id = v_queue.id
+        AND (joined_at AT TIME ZONE 'UTC')::date = CURRENT_DATE
+    ) >= v_queue.daily_limit THEN
+      RAISE EXCEPTION 'DAILY_LIMIT_REACHED';
+    END IF;
+  END IF;
+
   SELECT COALESCE(MAX(number), 0) + 1 INTO v_next_number
   FROM customers
   WHERE queue_id = v_queue.id
@@ -136,7 +146,7 @@ BEGIN
   END IF;
 
   UPDATE customers
-  SET status = 'skipped', completed_at = NOW()
+  SET status = 'skipped', completed_at = NULL
   WHERE id = v_customer.id
   RETURNING * INTO v_customer;
 
@@ -227,31 +237,19 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 CREATE OR REPLACE FUNCTION get_wait_estimate(p_slug TEXT)
 RETURNS JSON AS $$
 DECLARE
-  v_queue_id UUID;
-  v_avg NUMERIC;
+  v_queue queues%ROWTYPE;
   v_waiting INT;
 BEGIN
-  SELECT id INTO v_queue_id FROM queues WHERE slug = p_slug;
+  SELECT * INTO v_queue FROM queues WHERE slug = p_slug;
   IF NOT FOUND THEN RETURN NULL; END IF;
 
   SELECT COUNT(*) INTO v_waiting
   FROM customers
-  WHERE queue_id = v_queue_id AND status = 'waiting'
+  WHERE queue_id = v_queue.id AND status = 'waiting'
     AND (joined_at AT TIME ZONE 'UTC')::date = CURRENT_DATE;
-
-  SELECT COALESCE(
-    AVG(EXTRACT(EPOCH FROM (called_at - joined_at)) / 60),
-    3
-  ) INTO v_avg
-  FROM customers
-  WHERE queue_id = v_queue_id
-    AND called_at IS NOT NULL
-    AND (joined_at AT TIME ZONE 'UTC')::date = CURRENT_DATE;
-
-  IF v_avg < 1 THEN v_avg := 3; END IF;
 
   RETURN json_build_object(
-    'avg_minutes', ROUND(v_avg::NUMERIC, 1),
+    'avg_minutes', ROUND(COALESCE(v_queue.minutes_per_turn, 5)::NUMERIC, 1),
     'waiting_count', v_waiting
   );
 END;

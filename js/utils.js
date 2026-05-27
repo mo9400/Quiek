@@ -44,8 +44,14 @@
       return this.getAbsoluteJoinUrl(slug);
     },
 
+    /** Relative URL — opens display on the same host (Netlify, localhost, etc.) */
     getDisplayUrl(slug) {
-      return new URL('display.html?q=' + encodeURIComponent(slug), this.getSiteBaseUrl()).href;
+      return 'display.html?q=' + encodeURIComponent(slug);
+    },
+
+    /** Full URL — for sharing (uses PUBLIC_SITE_URL when set) */
+    getAbsoluteDisplayUrl(slug) {
+      return new URL(this.getDisplayUrl(slug), this.getSiteBaseUrl()).href;
     },
 
     getAdminUrl(slug) {
@@ -116,7 +122,7 @@
       var self = this;
       return this.getTurnsIndex().reduce(function (list, entry) {
         var customer = self.getStoredCustomer(entry.slug);
-        if (customer && self.isCustomerFromToday(customer) && customer.status !== 'done' && customer.status !== 'skipped') {
+        if (customer && self.isCustomerFromToday(customer) && customer.status !== 'done') {
           list.push({
             slug: entry.slug,
             queueName: entry.queueName || entry.slug,
@@ -154,7 +160,7 @@
           return;
         }
 
-        if (fresh.status === 'done' || fresh.status === 'skipped' || !self.isCustomerFromToday(fresh)) {
+        if (fresh.status === 'done' || !self.isCustomerFromToday(fresh)) {
           self.removeCompletedTurn(entry.slug);
           return;
         }

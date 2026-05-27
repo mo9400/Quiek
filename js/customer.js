@@ -73,8 +73,56 @@
     );
   }
 
+  function renderLimitReached() {
+    loading.classList.add('hidden');
+    app.innerHTML =
+      '<div class="queue-name-banner">' + esc(queue.name) + '</div>' +
+      '<div class="card card-elevated">' +
+        '<div class="empty-state" style="padding:24px 16px;">' +
+          '<div class="empty-icon">✓</div>' +
+          '<h2 class="card-title text-center">' + esc(t('dailyLimitReachedTitle')) + '</h2>' +
+          '<p class="text-muted text-center">' + esc(t('dailyLimitReached')) + '</p>' +
+        '</div>' +
+      '</div>' +
+      renderOtherTurnsBar();
+    QwickMyTurns.bind(app);
+    renderI18n();
+  }
+
+  function renderSkippedView() {
+    loading.classList.add('hidden');
+    if (customer && lastStatus !== 'skipped') {
+      QwickNotify.customerMissedTurn();
+      lastStatus = 'skipped';
+    }
+
+    app.innerHTML =
+      '<div class="queue-name-banner">' + esc(queue.name) + '</div>' +
+      '<div class="card card-elevated">' +
+        '<div class="empty-state" style="padding:24px 16px;">' +
+          '<div class="empty-icon">!</div>' +
+          '<h2 class="card-title text-center">' + esc(t('skippedViewTitle')) + '</h2>' +
+          '<p class="text-muted text-center mb-3">' + esc(t('skippedViewDesc')) + '</p>' +
+          (customer ? (
+            '<div class="info-row"><span class="info-label">' + esc(t('yourTurn')) + '</span>' +
+            '<span class="info-value">' + customer.number + '</span></div>' +
+            '<div class="info-row mt-1"><span class="info-label">' + esc(t('status')) + '</span>' +
+            '<span class="info-value"><span class="badge badge-skipped">' + esc(t('status_skipped')) + '</span></span></div>'
+          ) : '') +
+        '</div>' +
+      '</div>' +
+      renderOtherTurnsBar();
+
+    QwickMyTurns.bind(app);
+    renderI18n();
+  }
+
   function renderJoinForm() {
     loading.classList.add('hidden');
+    if (queue.limit_reached) {
+      renderLimitReached();
+      return;
+    }
     const disabled = queue.status !== 'active';
     let statusMsg = '';
     if (queue.status === 'paused') statusMsg = '<div class="alert alert-warning">' + esc(t('queuePaused')) + '</div>';
@@ -94,6 +142,11 @@
           '<div class="form-group">' +
             '<label class="form-label" for="customerName">' + esc(t('yourName')) + '</label>' +
             '<input type="text" id="customerName" class="form-input" autocomplete="name" placeholder="' + esc(t('yourName')) + '" required maxlength="50"' + (disabled ? ' disabled' : '') + '>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label" for="customerPhone">' + esc(t('phoneLabel')) + '</label>' +
+            '<input type="tel" id="customerPhone" class="form-input" autocomplete="tel" placeholder="' + esc(t('phonePlaceholder')) + '" maxlength="30"' + (disabled ? ' disabled' : '') + '>' +
+            '<p class="portal-hint text-muted">' + esc(t('phoneHint')) + '</p>' +
           '</div>' +
           '<button type="submit" class="btn btn-primary btn-lg"' + (disabled ? ' disabled' : '') + '>' + esc(t('joinQueue')) + '</button>' +
         '</form>' +
@@ -195,12 +248,19 @@
     e.preventDefault();
     const name = document.getElementById('customerName').value.trim();
     if (!name) { QwickUtils.showToast(t('nameRequired')); return; }
+    const phoneRawEl = document.getElementById('customerPhone');
+    const phoneRaw = phoneRawEl ? phoneRawEl.value.trim() : '';
+    const phone = phoneRaw.replace(/\s+/g, '');
+    if (phone && !/^\+?\d{8,15}$/.test(phone) && !/^0\d{8,14}$/.test(phone)) {
+      QwickUtils.showToast(t('phoneInvalid'));
+      return;
+    }
 
     const btn = e.target.querySelector('button[type="submit"]');
     QwickUI.setButtonLoading(btn, true);
 
     try {
-      const { data, error } = await db().rpc('join_queue', { p_slug: slug, p_name: name });
+      const { data, error } = await db().rpc('join_queue', { p_slug: slug, p_name: name, p_phone: phone || null });
       if (error) throw error;
       customer = data;
       QwickUtils.storeCustomer(slug, customer, queue.name);
@@ -212,7 +272,13 @@
       subscribeRealtime();
     } catch (err) {
       QwickUI.setButtonLoading(btn, false);
-      QwickUtils.showToast(err.message && err.message.includes('QUEUE_NOT_ACTIVE') ? t('queuePaused') : t('error'));
+      const msg = (err && err.message) || '';
+      if (msg.includes('DAILY_LIMIT_REACHED')) {
+        queue.limit_reached = true;
+        renderLimitReached();
+        return;
+      }
+      QwickUtils.showToast(msg.includes('QUEUE_NOT_ACTIVE') ? t('queuePaused') : t('error'));
     }
   }
 
@@ -228,10 +294,15 @@
           db().from('customers').select('*').eq('id', customer.id).single().then(function (res) {
             if (!res.data) return;
             customer = res.data;
-            if (customer.status === 'done' || customer.status === 'skipped') {
+            if (customer.status === 'done') {
               QwickUtils.removeCompletedTurn(slug);
               QwickUtils.showToast(t('turnCompleted'));
               renderScanPrompt();
+              return;
+            }
+            if (customer.status === 'skipped') {
+              QwickUtils.storeCustomer(slug, customer, queue.name);
+              renderSkippedView();
               return;
             }
             QwickUtils.storeCustomer(slug, customer, queue.name);
@@ -263,24 +334,27 @@
       const stored = QwickUtils.getStoredCustomer(slug);
       if (stored) {
         const { data: fresh } = await db().from('customers').select('*').eq('id', stored.id).single();
-        if (fresh && QwickUtils.isCustomerFromToday(fresh) && fresh.status !== 'done' && fresh.status !== 'skipped') {
+        if (fresh && QwickUtils.isCustomerFromToday(fresh) && fresh.status !== 'done') {
           customer = fresh;
           QwickUtils.storeCustomer(slug, fresh, queue.name);
           registerCustomerPush();
           lastStatus = fresh.status;
-          await renderWaitingView();
+          if (fresh.status === 'skipped') {
+            await renderSkippedView();
+          } else {
+            await renderWaitingView();
+          }
           subscribeRealtime();
           return;
         }
-        if (fresh) {
+        if (fresh && fresh.status === 'done') {
           QwickUtils.removeCompletedTurn(slug);
-          if (!QwickUtils.isCustomerFromToday(fresh)) {
-            QwickUtils.showToast(t('turnCompleted'));
-          }
+          QwickUtils.showToast(t('turnCompleted'));
         }
       }
       QwickUtils.updateTurnQueueName(slug, queue.name);
-      renderJoinForm();
+      if (queue.limit_reached) renderLimitReached();
+      else renderJoinForm();
     } catch (e) {
       showError(t('error'));
     }
@@ -288,8 +362,14 @@
 
   document.getElementById('langToggle').addEventListener('click', function () {
     QwickI18n.toggle();
-    if (customer) renderWaitingView();
-    else if (queue) renderJoinForm();
+    if (customer) {
+      if (customer.status === 'skipped') renderSkippedView();
+      else renderWaitingView();
+    }
+    else if (queue) {
+      if (queue.limit_reached) renderLimitReached();
+      else renderJoinForm();
+    }
     else if (!slug) renderScanPrompt();
   });
 

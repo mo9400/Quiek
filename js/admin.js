@@ -12,6 +12,8 @@
   let myQueues = [];
   let authMode = 'login';
   let customers = [];
+  let skippedCustomers = [];
+  let queueLogs = [];
   let subscription = null;
   let dashboardReady = false;
   let lastWaitingSnapshot = [];
@@ -20,6 +22,17 @@
 
   const app = document.getElementById('app');
   const loading = document.getElementById('loading');
+
+  function normalizeWaPhone(phone) {
+    // wa.me requires digits only (country code + number), no leading '+'
+    return String(phone || '').replace(/[^\d+]/g, '').replace(/^\+/, '');
+  }
+
+  function buildWaMeLink(phone, message) {
+    var p = normalizeWaPhone(phone);
+    if (!p) return '';
+    return 'https://wa.me/' + encodeURIComponent(p) + '?text=' + encodeURIComponent(message || '');
+  }
 
   function registerAdminPush() {
     if (!window.QwickPush || !queue) return;
@@ -153,6 +166,16 @@
             '<label class="form-label">' + esc(t('queueName')) + '</label>' +
             '<input type="text" id="queueName" class="form-input" required maxlength="100" autofocus>' +
           '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label">' + esc(t('minutesPerTurnLabel')) + '</label>' +
+            '<input type="number" id="minutesPerTurn" class="form-input" min="1" step="1" inputmode="numeric" value="5" required>' +
+            '<p class="portal-hint text-muted">' + esc(t('minutesPerTurnHint')) + '</p>' +
+          '</div>' +
+          '<div class="form-group">' +
+            '<label class="form-label">' + esc(t('dailyLimit')) + '</label>' +
+            '<input type="number" id="dailyLimit" class="form-input" min="1" step="1" inputmode="numeric" placeholder="' + esc(t('dailyLimitUnlimited')) + '">' +
+            '<p class="portal-hint text-muted">' + esc(t('dailyLimitHint')) + '</p>' +
+          '</div>' +
           '<button type="submit" class="btn btn-primary btn-lg">' + esc(t('createQueue')) + '</button>' +
         '</form>' +
       '</div>';
@@ -207,9 +230,28 @@
   async function handleCreate(e) {
     e.preventDefault();
     const btn = e.target.querySelector('button');
+    const minutesRaw = document.getElementById('minutesPerTurn').value.trim();
+    const pMinutesPerTurn = parseInt(minutesRaw, 10);
+    if (!pMinutesPerTurn || pMinutesPerTurn < 1) {
+      QwickUtils.showToast(t('minutesPerTurnInvalid'));
+      return;
+    }
+    const limitRaw = document.getElementById('dailyLimit').value.trim();
+    let pDailyLimit = null;
+    if (limitRaw !== '') {
+      pDailyLimit = parseInt(limitRaw, 10);
+      if (!pDailyLimit || pDailyLimit < 1) {
+        QwickUtils.showToast(t('dailyLimitInvalid'));
+        return;
+      }
+    }
     QwickUI.setButtonLoading(btn, true);
     try {
-      const { data, error } = await db().rpc('create_queue', { p_name: document.getElementById('queueName').value.trim() });
+      const { data, error } = await db().rpc('create_queue', {
+        p_name: document.getElementById('queueName').value.trim(),
+        p_daily_limit: pDailyLimit,
+        p_minutes_per_turn: pMinutesPerTurn,
+      });
       if (error) throw error;
       slug = data.slug;
       queue = data;
@@ -223,15 +265,27 @@
   }
 
   async function fetchCustomers() {
+    const todayStart = QwickUtils.getDbTodayStart();
     const { data } = await db().from('customers').select('*').eq('queue_id', queue.id)
-      .gte('joined_at', QwickUtils.getDbTodayStart())
+      .gte('joined_at', todayStart)
       .in('status', ['waiting', 'called']).order('number', { ascending: true });
     customers = data || [];
+
+    const { data: skipped } = await db().from('customers').select('*').eq('queue_id', queue.id)
+      .eq('status', 'skipped').is('completed_at', null)
+      .gte('joined_at', todayStart)
+      .order('number', { ascending: false });
+    skippedCustomers = skipped || [];
   }
 
   async function fetchStats() {
     const { data } = await db().rpc('get_queue_stats', { p_queue_id: queue.id });
     return data || { waiting: 0, completed_today: 0, avg_wait_minutes: 0 };
+  }
+
+  async function fetchAuditLogs() {
+    const { data } = await db().rpc('get_queue_audit_logs', { p_queue_id: queue.id, p_limit: 30 });
+    queueLogs = data || [];
   }
 
   async function refreshQueue() {
@@ -245,6 +299,8 @@
         '<button type="button" class="admin-quick-link btn-link" id="hubLink">📋 ' + esc(t('backToHub')) + '</button>' +
         '<a class="admin-quick-link" id="quickDisplay" target="_blank" rel="noopener">📺 ' + esc(t('displayScreen')) + '</a>' +
         '<a class="admin-quick-link" id="quickJoin" target="_blank" rel="noopener">👤 ' + esc(t('previewJoinPage')) + '</a>' +
+        '<button type="button" class="admin-quick-link btn-link" id="queueSettingsBtn">⚙️ ' + esc(t('queueSettings')) + '</button>' +
+        '<button type="button" class="admin-quick-link btn-link" id="exportCsvBtn">📥 ' + esc(t('exportReportCsv')) + '</button>' +
       '</div>' +
       '<div class="queue-name-banner" id="queueBanner"></div>' +
       '<div class="stats-grid" id="statsGrid"></div>' +
@@ -256,6 +312,8 @@
       '<p class="keyboard-hint text-muted text-center mb-2" data-i18n="keyboardHint">' + esc(t('keyboardHint')) + '</p>' +
       '<div id="servingCard"></div>' +
       '<div class="card mb-3" id="listCard"><h3 class="card-subtitle mb-2">' + esc(t('customerList')) + '</h3><div id="listBody"></div></div>' +
+      '<div class="card mb-3" id="skippedCard"><h3 class="card-subtitle mb-2">' + esc(t('skippedList')) + '</h3><div id="skippedBody"></div></div>' +
+      '<div class="card mb-3" id="auditCard"><h3 class="card-subtitle mb-2">' + esc(t('activityLog')) + '</h3><div id="auditBody"></div></div>' +
       '<div class="admin-grid">' +
         '<div class="card" id="qrCard">' +
           '<h3 class="card-subtitle mb-2">' + esc(t('qrCode')) + '</h3>' +
@@ -298,6 +356,7 @@
   async function updateDashboard() {
     await fetchCustomers();
     const stats = await fetchStats();
+    await fetchAuditLogs();
     detectNewCustomers(customers.filter(function (c) { return c.status === 'waiting'; }));
     const called = customers.find(function (c) { return c.status === 'called'; });
     const waiting = customers.filter(function (c) { return c.status === 'waiting'; });
@@ -305,10 +364,22 @@
     document.getElementById('queueBanner').innerHTML =
       esc(queue.name) + ' <span class="badge badge-' + queue.status + '">' + esc(t('status_' + queue.status)) + '</span>';
 
+    var bookingsLabel = t('bookingsToday');
+    var bookingsValue = stats.daily_limit != null
+      ? stats.joined_today + ' / ' + stats.daily_limit
+      : String(stats.joined_today || 0);
+
     document.getElementById('statsGrid').innerHTML =
       statCell(stats.waiting, t('waitingCount')) +
-      statCell(stats.avg_wait_minutes + ' ' + t('avgWaitUnit'), t('avgWait')) +
+      statCell(bookingsValue, bookingsLabel) +
+      statCell((stats.minutes_per_turn || queue.minutes_per_turn || 5) + ' ' + t('avgWaitUnit'), t('minutesPerTurn')) +
+      statCell(stats.skipped_today || 0, t('skippedToday')) +
       statCell(stats.completed_today, t('completedToday'));
+
+    if (stats.limit_reached) {
+      document.getElementById('queueBanner').innerHTML +=
+        ' <span class="badge badge-closed">' + esc(t('dailyLimitReachedTitle')) + '</span>';
+    }
 
     document.getElementById('servingCard').innerHTML = called ? (
       '<div class="card serving-card mb-2">' +
@@ -321,14 +392,58 @@
 
     document.getElementById('listBody').innerHTML = waiting.length ? (
       '<div class="table-wrapper"><table><thead><tr>' +
-        '<th>' + esc(t('number')) + '</th><th>' + esc(t('name')) + '</th><th>' + esc(t('status')) + '</th>' +
+        '<th>' + esc(t('number')) + '</th><th>' + esc(t('name')) + '</th><th>' + esc(t('status')) + '</th><th>' + esc(t('actions')) + '</th>' +
       '</tr></thead><tbody>' +
       waiting.map(function (c, i) {
+        var isNearTurn = i > 0 && i <= 3;
+        var msg = t('notifyWhatsappNearBody')
+          .replace('{name}', c.name || '')
+          .replace('{n}', String(c.number || ''));
+        var wa = c.phone ? buildWaMeLink(c.phone, msg) : '';
+        var btn = '—';
+        if (isNearTurn) {
+          btn = wa
+            ? '<a class="btn btn-sm btn-secondary" target="_blank" rel="noopener" href="' + esc(wa) + '">' + esc(t('whatsappOpen')) + '</a>'
+            : '<button type="button" class="btn btn-sm btn-outline" disabled>' + esc(t('whatsappMissingPhone')) + '</button>';
+        }
         return '<tr class="' + (i === 0 ? 'current-row' : '') + '"><td>' + c.number + '</td><td>' + esc(c.name) + '</td>' +
-          '<td><span class="badge badge-waiting">' + esc(t('status_waiting')) + '</span></td></tr>';
+          '<td><span class="badge badge-waiting">' + esc(t('status_waiting')) + '</span></td><td>' + btn + '</td></tr>';
       }).join('') +
       '</tbody></table></div>'
     ) : '<p class="text-muted text-center empty-list">' + esc(t('noWaiting')) + '</p>';
+
+    document.getElementById('skippedBody').innerHTML = skippedCustomers.length ? (
+      '<div class="table-wrapper"><table><thead><tr>' +
+        '<th>' + esc(t('number')) + '</th><th>' + esc(t('name')) + '</th><th>' + esc(t('actions')) + '</th>' +
+      '</tr></thead><tbody>' +
+      skippedCustomers.map(function (c) {
+        return '<tr><td>' + c.number + '</td><td>' + esc(c.name) + '</td>' +
+          '<td><button type="button" class="btn btn-sm btn-secondary" data-restore-id="' + c.id + '">' +
+          esc(t('restoreTurn')) + '</button></td></tr>';
+      }).join('') +
+      '</tbody></table></div>'
+    ) : '<p class="text-muted text-center empty-list">' + esc(t('noSkipped')) + '</p>';
+
+    app.querySelectorAll('[data-restore-id]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        restoreSkipped(btn.getAttribute('data-restore-id'));
+      });
+    });
+
+    document.getElementById('auditBody').innerHTML = queueLogs.length ? (
+      '<div class="table-wrapper"><table><thead><tr>' +
+        '<th>' + esc(t('time')) + '</th><th>' + esc(t('action')) + '</th><th>' + esc(t('details')) + '</th>' +
+      '</tr></thead><tbody>' +
+      queueLogs.map(function (l) {
+        var actionKey = 'audit_' + l.action;
+        var actionText = t(actionKey);
+        if (actionText === actionKey) actionText = l.action;
+        return '<tr><td>' + esc(QwickUtils.formatTime(l.created_at, QwickI18n.getLang())) + '</td>' +
+          '<td>' + esc(actionText) + '</td>' +
+          '<td>' + esc(formatAuditDetails(l)) + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div>'
+    ) : '<p class="text-muted text-center empty-list">' + esc(t('noActivityLog')) + '</p>';
 
     document.getElementById('statusActions').innerHTML =
       (queue.status === 'active'
@@ -364,6 +479,91 @@
     return '<div class="stat-card"><div class="stat-value">' + esc(String(value)) + '</div><div class="stat-label">' + esc(label) + '</div></div>';
   }
 
+  function formatAuditDetails(log) {
+    var d = (log && log.details) || {};
+    if (d.customer_name && d.number) return d.customer_name + ' #' + d.number;
+    if (d.status) return t('status_' + d.status) || d.status;
+    if (d.minutes_per_turn || d.daily_limit !== undefined) {
+      var lim = d.daily_limit == null ? t('dailyLimitUnlimited') : String(d.daily_limit);
+      return t('minutesPerTurn') + ': ' + d.minutes_per_turn + ' · ' + t('dailyLimit') + ': ' + lim;
+    }
+    return '—';
+  }
+
+  async function openQueueSettings() {
+    var minInput = window.prompt(t('minutesPerTurnPrompt'), String(queue.minutes_per_turn || 5));
+    if (minInput === null) return;
+    var mins = parseInt(String(minInput).trim(), 10);
+    if (!mins || mins < 1) {
+      QwickUtils.showToast(t('minutesPerTurnInvalid'));
+      return;
+    }
+
+    var currentLimit = queue.daily_limit == null ? '' : String(queue.daily_limit);
+    var limInput = window.prompt(t('dailyLimitPrompt'), currentLimit);
+    if (limInput === null) return;
+    limInput = String(limInput).trim();
+    var lim = null;
+    if (limInput !== '') {
+      lim = parseInt(limInput, 10);
+      if (!lim || lim < 1) {
+        QwickUtils.showToast(t('dailyLimitInvalid'));
+        return;
+      }
+    }
+
+    try {
+      var res = await db().rpc('admin_update_queue_settings', {
+        p_queue_id: queue.id,
+        p_minutes_per_turn: mins,
+        p_daily_limit: lim,
+      });
+      if (res.error) throw res.error;
+      await refreshQueue();
+      await updateDashboard();
+      QwickUtils.showToast(t('settingsSaved'));
+    } catch (e) {
+      QwickUtils.showToast(t('error'));
+    }
+  }
+
+  async function exportDailyCsv() {
+    try {
+      var todayStart = QwickUtils.getDbTodayStart();
+      var result = await db().from('customers').select('*').eq('queue_id', queue.id)
+        .gte('joined_at', todayStart).order('number', { ascending: true });
+      if (result.error) throw result.error;
+      var all = result.data || [];
+      var headers = ['number', 'name', 'phone', 'status', 'joined_at', 'called_at', 'completed_at'];
+      var lines = [headers.join(',')];
+      all.forEach(function (c) {
+        var row = [
+          c.number,
+          c.name || '',
+          c.phone || '',
+          c.status || '',
+          c.joined_at || '',
+          c.called_at || '',
+          c.completed_at || '',
+        ].map(function (v) {
+          var s = String(v == null ? '' : v).replace(/"/g, '""');
+          return '"' + s + '"';
+        }).join(',');
+        lines.push(row);
+      });
+      var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'qwick-' + slug + '-daily-report.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      QwickUtils.showToast(t('reportDownloaded'));
+    } catch (e) {
+      QwickUtils.showToast(t('error'));
+    }
+  }
+
   function bindDashboardEvents() {
     document.getElementById('nextBtn').addEventListener('click', function () { adminAction('admin_next_customer'); });
     document.getElementById('skipBtn').addEventListener('click', function () { adminAction('admin_skip_customer', true); });
@@ -377,6 +577,8 @@
       link.href = document.getElementById('qrCanvas').toDataURL('image/png');
       link.click();
     });
+    document.getElementById('queueSettingsBtn').addEventListener('click', openQueueSettings);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportDailyCsv);
     document.addEventListener('keydown', onKeyboard);
   }
 
@@ -395,6 +597,28 @@
     if (e.key === 'n' || e.key === 'N') adminAction('admin_next_customer');
     if (e.key === 's' || e.key === 'S') adminAction('admin_skip_customer', true);
     if (e.key === 'r' || e.key === 'R') adminAction('admin_recall_customer');
+  }
+
+  async function restoreSkipped(customerId) {
+    try {
+      const { data, error } = await db().rpc('admin_restore_skipped', {
+        p_queue_id: queue.id,
+        p_customer_id: customerId,
+      });
+      if (error) throw error;
+      if (data && data.success === false) {
+        QwickUtils.showToast(data.message === 'ALREADY_SERVING' ? t('restoreTurnFailed') : t('error'));
+        return;
+      }
+      if (data && data.customer) {
+        QwickNotify.adminRecalled(data.customer.name, data.customer.number);
+        dispatchPushFromAdmin('admin_recall_customer', data);
+      }
+      await refreshQueue();
+      await updateDashboard();
+    } catch (err) {
+      QwickUtils.showToast(t('error'));
+    }
   }
 
   async function adminAction(fn, needsConfirm) {

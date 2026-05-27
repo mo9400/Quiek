@@ -1,0 +1,8 @@
+# Qwick — static site on Netlify (no SPA rewrite needed)
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
