@@ -1324,10 +1324,14 @@ body {
 .delay-2 { animation-delay: 0.3s; }
 
 .landing-body {
-  background: #f8f9fa;
+  background-color: #fafcff;
   background-image: 
     radial-gradient(at 0% 0%, rgba(0, 191, 165, 0.08) 0px, transparent 50%),
-    radial-gradient(at 100% 0%, rgba(0, 168, 146, 0.05) 0px, transparent 50%);
+    radial-gradient(at 100% 0%, rgba(0, 168, 146, 0.05) 0px, transparent 50%),
+    linear-gradient(rgba(0, 191, 165, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 191, 165, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+  background-position: center center;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -1396,8 +1400,26 @@ body {
 }
 
 .btn-glow {
+  position: relative;
+  overflow: hidden;
   animation: pulseGlow 2s infinite;
   transition: transform var(--transition), box-shadow var(--transition);
+}
+.btn-glow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(to right, rgba(255,255,255,0) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 100%);
+  transform: skewX(-25deg);
+  animation: shimmerBtn 3s infinite;
+}
+@keyframes shimmerBtn {
+  0% { left: -100%; }
+  20% { left: 200%; }
+  100% { left: 200%; }
 }
 .btn-glow:hover {
   transform: translateY(-2px);
@@ -1511,6 +1533,59 @@ body {
   animation: pulseGlow 1.5s infinite;
 }
 
+/* Floating Toast */
+.mockup-toast {
+  position: absolute;
+  bottom: 30px;
+  right: -50px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  border-radius: 16px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  z-index: 10;
+  animation: floatToast 4s ease-in-out infinite;
+  text-align: right;
+}
+[dir="ltr"] .mockup-toast {
+  right: auto;
+  left: -50px;
+  text-align: left;
+}
+
+@keyframes floatToast {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-12px) scale(1.02); }
+}
+
+.toast-avatar {
+  width: 36px;
+  height: 36px;
+  background: var(--primary-light);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+}
+
+.toast-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  margin-bottom: 2px;
+}
+
+.toast-desc {
+  font-size: 0.8rem;
+  color: var(--dark);
+  font-weight: 600;
+}
+
 .hero-blob {
   position: absolute;
   border-radius: 50%;
@@ -1590,7 +1665,7 @@ body {
 }
 
 .portal-card:hover {
-  transform: translateY(-8px);
+  transform: translateY(-8px) scale(1.01);
   box-shadow: 0 24px 48px rgba(0, 191, 165, 0.12);
 }
 .portal-card:hover::before {
